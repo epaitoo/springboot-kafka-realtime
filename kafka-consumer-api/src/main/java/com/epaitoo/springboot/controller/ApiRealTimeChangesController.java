@@ -1,8 +1,7 @@
 package com.epaitoo.springboot.controller;
 
 import com.epaitoo.springboot.ApiEventListener;
-import com.epaitoo.springboot.ApiRealTImeChangesConsumer;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.epaitoo.springboot.service.AlertEventPublisher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
@@ -10,13 +9,10 @@ import reactor.core.publisher.Flux;
 @RestController
 public class ApiRealTimeChangesController {
 
-    @Autowired
-    private ApiRealTImeChangesConsumer apiRealTImeChangesConsumer;
+    private final Flux<String> bridge;
 
-    private Flux<String> bridge;
-
-    public ApiRealTimeChangesController() {
-        this.bridge = createBridge().publish().autoConnect().cache(10).log();
+    public ApiRealTimeChangesController(AlertEventPublisher eventPublisher) {
+        this.bridge = createBridge(eventPublisher).publish().autoConnect().cache(10);
     }
 
     @GetMapping(value = "/stream", produces = "text/event-stream;charset=UTF-8")
@@ -24,9 +20,9 @@ public class ApiRealTimeChangesController {
         return bridge;
     }
 
-    private Flux<String> createBridge() {
+    private Flux<String> createBridge(AlertEventPublisher eventPublisher) {
         return Flux.create(sink -> {
-            apiRealTImeChangesConsumer.register(new ApiEventListener() {
+            ApiEventListener listener = new ApiEventListener() {
                 @Override
                 public void onData(String event) {
                     sink.next(event);
@@ -36,7 +32,9 @@ public class ApiRealTimeChangesController {
                 public void processComplete() {
                     sink.complete();
                 }
-            });
+            };
+            eventPublisher.register(listener);
+            sink.onDispose(() -> eventPublisher.unregister(listener));
         });
     }
 

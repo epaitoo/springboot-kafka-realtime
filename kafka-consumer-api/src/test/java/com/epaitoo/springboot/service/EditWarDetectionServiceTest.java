@@ -3,8 +3,6 @@ package com.epaitoo.springboot.service;
 import com.epaitoo.springboot.entity.EditWarAlert;
 import com.epaitoo.springboot.entity.WikimediaEditEvent;
 import com.epaitoo.springboot.persistence.entity.EditWarAlertEntity;
-import com.epaitoo.springboot.persistence.mapper.AlertMapper;
-import com.epaitoo.springboot.persistence.repository.EditWarAlertRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,10 +30,7 @@ import static org.mockito.Mockito.*;
 class EditWarDetectionServiceTest {
 
     @Mock
-    private EditWarAlertRepository alertRepository;
-
-    @Mock
-    private AlertMapper alertMapper;
+    private AlertPersistenceService alertPersistenceService;
 
     @InjectMocks
     private EditWarDetectionService detectionService;
@@ -66,12 +61,9 @@ class EditWarDetectionServiceTest {
         detectionService.processEdit(createTestEdit("Alice", 5000, 5200, now + 360));
         detectionService.processEdit(createTestEdit("Bob", 5200, 5000, now + 540));
 
-        // Mock mapper behavior
+        // Mock persistence behavior
         EditWarAlertEntity mockEntity = new EditWarAlertEntity();
-        when(alertMapper.toEntity(any(EditWarAlert.class))).thenReturn(mockEntity);
-
-        // Mock repository save
-        when(alertRepository.save(any(EditWarAlertEntity.class))).thenReturn(mockEntity);
+        when(alertPersistenceService.save(any(EditWarAlert.class))).thenReturn(mockEntity);
 
         // When: Process 5th edit (should trigger alert)
         Optional<EditWarAlert> result = detectionService.processEdit(
@@ -81,11 +73,8 @@ class EditWarDetectionServiceTest {
         // Then: Alert should be detected
         assertTrue(result.isPresent(), "Alert should be detected");
 
-        // Verify mapper was called
-        verify(alertMapper).toEntity(any(EditWarAlert.class));
-
-        // Verify repository save was called
-        verify(alertRepository).save(any(EditWarAlertEntity.class));
+        // Verify the alert was persisted via the dedicated transactional bean
+        verify(alertPersistenceService).save(any(EditWarAlert.class));
     }
 
     @Test
@@ -103,8 +92,8 @@ class EditWarDetectionServiceTest {
         // Then: No alert should be detected
         assertFalse(result.isPresent(), "No alert should be detected");
 
-        // Verify repository save was NEVER called
-        verify(alertRepository, never()).save(any());
+        // Verify save was NEVER called
+        verify(alertPersistenceService, never()).save(any());
     }
 
     @Test
@@ -118,17 +107,16 @@ class EditWarDetectionServiceTest {
         detectionService.processEdit(createTestEdit("Alice", 5000, 5200, now + 360));
         detectionService.processEdit(createTestEdit("Bob", 5200, 5000, now + 540));
 
-        // Mock mapper and repository
+        // Mock persistence
         EditWarAlertEntity mockEntity = new EditWarAlertEntity();
-        when(alertMapper.toEntity(any(EditWarAlert.class))).thenReturn(mockEntity);
-        when(alertRepository.save(any(EditWarAlertEntity.class))).thenReturn(mockEntity);
+        when(alertPersistenceService.save(any(EditWarAlert.class))).thenReturn(mockEntity);
 
         // When: Trigger alert
         detectionService.processEdit(createTestEdit("Alice", 5000, 5200, now + 720));
 
-        // Then: Capture what was passed to mapper
+        // Then: Capture what was passed to the persistence bean
         ArgumentCaptor<EditWarAlert> alertCaptor = ArgumentCaptor.forClass(EditWarAlert.class);
-        verify(alertMapper).toEntity(alertCaptor.capture());
+        verify(alertPersistenceService).save(alertCaptor.capture());
 
         EditWarAlert capturedAlert = alertCaptor.getValue();
         assertNotNull(capturedAlert);
@@ -136,8 +124,5 @@ class EditWarDetectionServiceTest {
         assertEquals("en.wikipedia.org", capturedAlert.getWiki());
         assertEquals(5, capturedAlert.getTotalEdits());
         assertTrue(capturedAlert.getUserCount() >= 2);
-
-        // Verify repository received the entity
-        verify(alertRepository).save(mockEntity);
     }
 }

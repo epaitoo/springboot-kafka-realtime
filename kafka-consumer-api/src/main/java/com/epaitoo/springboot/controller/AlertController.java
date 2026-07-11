@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.HashMap;
 import java.util.List;
@@ -64,7 +65,7 @@ public class AlertController {
                     alerts.getTotalPages());
 
             return alerts;
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -86,7 +87,8 @@ public class AlertController {
                             log.warn("Alert not found: {}", id);
                             return ResponseEntity.notFound().build();
                         })
-                );
+                )
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -111,7 +113,7 @@ public class AlertController {
             List<EditWarAlert> results = alertService.searchByPageTitle(q);
             log.info("Search returned {} results for query: {}", results.size(), q);
             return ResponseEntity.ok(results);
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -132,7 +134,8 @@ public class AlertController {
             EditWarStatus warStatus = EditWarStatus.valueOf(status.toUpperCase());
             List<EditWarAlert> alerts = alertService.getAlertsByStatus(warStatus);
             return ResponseEntity.ok(alerts);
-        }).onErrorResume(IllegalArgumentException.class, e -> {
+        }).subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(IllegalArgumentException.class, e -> {
             log.error("Invalid status: {}", status);
             return Mono.just(ResponseEntity.badRequest().build());
         });
@@ -155,7 +158,8 @@ public class AlertController {
         return Mono.fromCallable(() -> {
             List<EditWarAlert> alerts = alertService.getAlertsBySeverity(level);
             return ResponseEntity.ok(alerts);
-        }).onErrorResume(IllegalArgumentException.class, e -> {
+        }).subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(IllegalArgumentException.class, e -> {
             log.error("Invalid severity level: {}", level);
             return Mono.just(ResponseEntity.badRequest().build());
         });
@@ -178,7 +182,7 @@ public class AlertController {
         return Mono.fromCallable(() -> {
             List<EditWarAlert> alerts = alertService.getAlertsByWiki(wiki);
             return ResponseEntity.ok(alerts);
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -196,7 +200,7 @@ public class AlertController {
             List<EditWarAlert> alerts = alertService.getRecentActiveAlerts();
             log.info("Returning {} recent alerts", alerts.size());
             return ResponseEntity.ok(alerts);
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -213,13 +217,15 @@ public class AlertController {
         return Mono.fromCallable(() -> {
             Map<String, Object> stats = alertService.getStatistics();
             return ResponseEntity.ok(stats);
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
      * GET /api/health
      *
-     * Health check endpoint
+     * Liveness check: reports that the process is up and serving requests.
+     * Deliberately does NOT touch the database, so a degraded/slow Postgres
+     * never makes an otherwise-healthy process look "down" to the monitor.
      *
      * @return Health status
      */
@@ -227,14 +233,41 @@ public class AlertController {
     public Mono<ResponseEntity<Map<String, Object>>> healthCheck() {
         log.debug("GET /api/health");
 
-        return Mono.fromCallable(() -> {
-            Map<String, Object> health = new HashMap<>();
-            health.put("status", "UP");
-            health.put("service", "Edit War Detection API");
-            health.put("totalAlerts", alertService.countAlerts());
+        Map<String, Object> health = new HashMap<>();
+        health.put("status", "UP");
+        health.put("service", "Edit War Detection API");
 
-            return ResponseEntity.ok(health);
-        });
+        return Mono.just(ResponseEntity.ok(health));
+    }
+
+    /**
+     * GET /api/ready
+     *
+     * Readiness check: verifies the app can actually reach the database.
+     * Use this when you specifically want dependency health; keep the uptime
+     * monitor's primary check pointed at /api/health (liveness).
+     *
+     * @return Readiness status
+     */
+    @GetMapping("/ready")
+    public Mono<ResponseEntity<Map<String, Object>>> readinessCheck() {
+        log.debug("GET /api/ready");
+
+        return Mono.fromCallable(() -> {
+            Map<String, Object> ready = new HashMap<>();
+            ready.put("status", "READY");
+            ready.put("service", "Edit War Detection API");
+            ready.put("totalAlerts", alertService.countAlerts());
+
+            return ResponseEntity.ok(ready);
+        }).subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(e -> {
+                    log.error("Readiness check failed: {}", e.getMessage());
+                    Map<String, Object> down = new HashMap<>();
+                    down.put("status", "NOT_READY");
+                    down.put("service", "Edit War Detection API");
+                    return Mono.just(ResponseEntity.status(503).body(down));
+                });
     }
 
 

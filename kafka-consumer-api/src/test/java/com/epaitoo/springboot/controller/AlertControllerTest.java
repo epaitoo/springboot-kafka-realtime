@@ -20,6 +20,8 @@ import java.util.*;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -272,11 +274,8 @@ class AlertControllerTest {
     // ==================== HEALTH CHECK ====================
 
     @Test
-    @DisplayName("GET /api/health - Should return health status")
+    @DisplayName("GET /api/health - Should return liveness status without touching the database")
     void testHealthCheck() {
-        // Given: Service is up
-        when(alertService.countAlerts()).thenReturn(42L);
-
         // When & Then: Call API
         webTestClient.get()
                 .uri("/api/health")
@@ -284,6 +283,40 @@ class AlertControllerTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.status").isEqualTo("UP")
+                .jsonPath("$.service").isEqualTo("Edit War Detection API");
+
+        // Liveness must never query the database
+        verify(alertService, never()).countAlerts();
+    }
+
+    @Test
+    @DisplayName("GET /api/ready - Should return readiness status with alert count")
+    void testReadinessCheck() {
+        // Given: Database is reachable
+        when(alertService.countAlerts()).thenReturn(42L);
+
+        // When & Then: Call API
+        webTestClient.get()
+                .uri("/api/ready")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("READY")
                 .jsonPath("$.totalAlerts").isEqualTo(42);
+    }
+
+    @Test
+    @DisplayName("GET /api/ready - Should return 503 when the database is unreachable")
+    void testReadinessCheckWhenDatabaseDown() {
+        // Given: Database call fails
+        when(alertService.countAlerts()).thenThrow(new RuntimeException("connection refused"));
+
+        // When & Then: Call API
+        webTestClient.get()
+                .uri("/api/ready")
+                .exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("NOT_READY");
     }
 }

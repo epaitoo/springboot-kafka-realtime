@@ -4,13 +4,9 @@ import com.epaitoo.springboot.entity.EditWarAlert;
 import com.epaitoo.springboot.entity.EditWarStatus;
 import com.epaitoo.springboot.entity.PageEditWindow;
 import com.epaitoo.springboot.entity.WikimediaEditEvent;
-import com.epaitoo.springboot.persistence.entity.EditWarAlertEntity;
-import com.epaitoo.springboot.persistence.mapper.AlertMapper;
-import com.epaitoo.springboot.persistence.repository.EditWarAlertRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -26,8 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EditWarDetectionService {
 
     // Dependencies
-    private final EditWarAlertRepository alertRepository;
-    private final AlertMapper alertMapper;
+    private final AlertPersistenceService alertPersistenceService;
 
     // Store edit windows per page (thread-safe)
     private final Map<String, PageEditWindow> pageWindows = new ConcurrentHashMap<>();
@@ -36,7 +31,6 @@ public class EditWarDetectionService {
      * Process a new edit event
      * Returns an EditWarAlert if a war is detected, null otherwise
      */
-    @Transactional
     public Optional<EditWarAlert> processEdit(WikimediaEditEvent event) {
         // Skip if null or invalid
         if (event == null || event.getPageTitle() == null) {
@@ -65,11 +59,8 @@ public class EditWarDetectionService {
             // Create alert
             EditWarAlert alert = createAlert(window, event.getWiki());
 
-            // Save to database
-            EditWarAlertEntity entity = alertMapper.toEntity(alert);
-            EditWarAlertEntity savedEntity = alertRepository.save(entity);
-
-            log.info("Alert saved to database with ID: {}", savedEntity.getId());
+            // Save to database in a dedicated transaction (off the hot path)
+            alertPersistenceService.save(alert);
 
             return Optional.of(alert);
         }
