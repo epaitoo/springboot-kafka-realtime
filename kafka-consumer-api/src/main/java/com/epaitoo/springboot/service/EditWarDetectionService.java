@@ -6,20 +6,26 @@ import com.epaitoo.springboot.entity.PageEditWindow;
 import com.epaitoo.springboot.entity.WikimediaEditEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EditWarDetectionService {
+
+    private static final long IDLE_WINDOW_SECONDS = Duration.ofHours(2).toSeconds();
 
     // Dependencies
     private final AlertPersistenceService alertPersistenceService;
@@ -41,31 +47,36 @@ public class EditWarDetectionService {
         // Get or create page window
         String pageKey = createPageKey(event.getPageTitle(), event.getWiki());
 
-        PageEditWindow window = pageWindows.computeIfAbsent(
-                pageKey,
-                k -> new PageEditWindow(event.getPageTitle())
-        );
+        // compute() locks this page's entry, so the cleanup thread can never evict
+        // or read the window while we are updating it. Keep the work in here short
+        // and never do I/O: the database save happens after the lock is released.
+        AtomicReference<EditWarAlert> detected = new AtomicReference<>();
+        pageWindows.compute(pageKey, (key, existing) -> {
+            PageEditWindow window = existing != null
+                    ? existing
+                    : new PageEditWindow(event.getPageTitle());
+            window.addEdit(event);
 
-        // Add edit to window
-        window.addEdit(event);
+            log.debug("Added edit to page {}: {} edits in window",
+                    key, window.getEditCount());
 
-        log.debug("Added edit to page {}: {} edits in window",
-                pageKey, window.getEditCount());
+            if (window.isEditWar()) {
+                detected.set(createAlert(window, event.getWiki()));
+            }
+            return window;
+        });
 
-        // Check for edit war
-        if (window.isEditWar()) {
-            log.info("EDIT WAR DETECTED on page: {}", pageKey);
-
-            // Create alert
-            EditWarAlert alert = createAlert(window, event.getWiki());
-
-            // Save to database in a dedicated transaction (off the hot path)
-            alertPersistenceService.save(alert);
-
-            return Optional.of(alert);
+        EditWarAlert alert = detected.get();
+        if (alert == null) {
+            return Optional.empty();
         }
 
-        return Optional.empty();
+        log.info("EDIT WAR DETECTED on page: {}", pageKey);
+
+        // Save to database in a dedicated transaction (off the hot path)
+        alertPersistenceService.save(alert);
+
+        return Optional.of(alert);
     }
 
     /**
@@ -135,23 +146,24 @@ public class EditWarDetectionService {
     }
 
     /**
-     * Clean up old windows periodically (prevents memory leaks)
+     * Evict pages with no recent edits. Without this, every page ever edited
+     * stays in memory until the process dies.
      */
+    @Scheduled(fixedRate = 10, timeUnit = TimeUnit.MINUTES)
     public void cleanupOldWindows() {
-        long now = System.currentTimeMillis();
+        // Wikimedia timestamps are in SECONDS, so compare in seconds
+        long cutoff = Instant.now().getEpochSecond() - IDLE_WINDOW_SECONDS;
 
-        pageWindows.entrySet().removeIf(entry -> {
-            PageEditWindow window = entry.getValue();
+        // computeIfPresent takes the same per-page lock as processEdit
+        for (String pageKey : pageWindows.keySet()) {
+            pageWindows.computeIfPresent(pageKey, (key, window) -> {
+                WikimediaEditEvent lastEdit = window.getEdits().peekLast();
+                boolean idle = lastEdit == null || lastEdit.getTimestamp() < cutoff;
+                return idle ? null : window; // returning null removes the entry
+            });
+        }
 
-            // Remove if no edits in last 2 hours
-            if (window.getEdits().isEmpty()) {
-                return true;
-            }
-            Long lastEdit = window.getEdits().peekLast().getTimestamp();
-            return (now - lastEdit) > 7200000L; // 2 hours
-        });
-
-        log.debug("Cleanup: {} pages being tracked", pageWindows.size());
+        log.info("Cleanup: {} pages being tracked", pageWindows.size());
     }
 
     /**

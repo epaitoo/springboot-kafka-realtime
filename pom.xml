@@ -14,6 +14,7 @@
 	<name>springboot-kafka-realtime</name>
 	<description>Demo project for Spring Boot and Kafka using Real time Api</description>
 	<modules>
+		<module>wikimedia-ingest</module>
 		<module>kafka-producer-api</module>
 		<module>kafka-consumer-api</module>
 	</modules>

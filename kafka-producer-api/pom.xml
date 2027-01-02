@@ -14,17 +14,9 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.launchdarkly</groupId>
-            <artifactId>okhttp-eventsource</artifactId>
-            <version>4.1.0</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
+            <groupId>com.epaitoo</groupId>
+            <artifactId>wikimedia-ingest</artifactId>
+            <version>${project.version}</version>
         </dependency>
     </dependencies>
 

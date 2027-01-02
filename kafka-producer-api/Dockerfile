@@ -6,11 +6,13 @@ WORKDIR /app
 COPY pom.xml .
 COPY kafka-producer-api/pom.xml kafka-producer-api/
 COPY kafka-consumer-api/pom.xml kafka-consumer-api/
+COPY wikimedia-ingest/pom.xml wikimedia-ingest/
 
 # Download dependencies (cached unless pom.xml changes)
 RUN mvn dependency:go-offline -pl kafka-producer-api -am
 
 # Copy source code
+COPY wikimedia-ingest/src wikimedia-ingest/src
 COPY kafka-producer-api/src kafka-producer-api/src
 
 # Build the JAR (skip tests for faster builds)
