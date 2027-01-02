@@ -15,6 +15,12 @@
     <dependencies>
 
         <dependency>
+            <groupId>com.epaitoo</groupId>
+            <artifactId>wikimedia-ingest</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>

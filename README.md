@@ -116,6 +116,26 @@ docker-compose down
 docker-compose down -v
 ```
 
+## Free Hosting: One Container
+
+Docker Compose above is the intended design, with one process per container.
+For a free host with 512 MB of RAM, `render/Dockerfile` packs Kafka and the app
+into a single container. The `render` profile makes the app read Wikimedia as
+well as consume from Kafka, so every edit still goes through a topic.
+
+Trade-offs: it uses the `kafka-native` image, which Apache recommends only for
+development and testing, and Kafka's messages are lost when the container restarts.
+
+Setup:
+
+1. Create a Postgres database and run
+   `kafka-consumer-api/src/main/resources/db/migration/V1__init_schema.sql` on it.
+2. Create a Docker web service with Dockerfile path `render/Dockerfile`, build
+   context `.` and health check path `/api/health`.
+3. Set `SPRING_DATASOURCE_URL` (starting with `jdbc:postgresql://`),
+   `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`.
+4. Set `WIKIMEDIA_USER_AGENT` to a name and contact address of your own.
+
 ## Local Development (Without Docker)
 
 If you prefer running services locally:

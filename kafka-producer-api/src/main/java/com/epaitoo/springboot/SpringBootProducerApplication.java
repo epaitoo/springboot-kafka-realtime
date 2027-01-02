@@ -1,23 +1,13 @@
 package com.epaitoo.springboot;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+/** Thin shell: the work is done by the wikimedia-ingest module. */
 @SpringBootApplication
-public class SpringBootProducerApplication implements CommandLineRunner {
-
-    @Autowired
-    private ApiRealTImeChangesProducer apiRealTImeChangesProducer;
+public class SpringBootProducerApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(SpringBootProducerApplication.class);
-    }
-
-
-    @Override
-    public void run(String... args) throws Exception {
-        apiRealTImeChangesProducer.sendMessage();
     }
 }

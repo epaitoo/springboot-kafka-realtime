@@ -125,4 +125,26 @@ class EditWarDetectionServiceTest {
         assertEquals(5, capturedAlert.getTotalEdits());
         assertTrue(capturedAlert.getUserCount() >= 2);
     }
+
+    @Test
+    @DisplayName("Cleanup should keep pages edited recently, so detection is not reset")
+    void testCleanup_KeepsActivePages() {
+        long now = System.currentTimeMillis() / 1000;
+        detectionService.processEdit(createTestEdit("Alice", 5000, 5200, now - 60));
+
+        detectionService.cleanupOldWindows();
+
+        assertEquals(1, detectionService.getStats().get("trackedPages"));
+    }
+
+    @Test
+    @DisplayName("Cleanup should evict pages with no edits in the last 2 hours")
+    void testCleanup_EvictsIdlePages() {
+        long threeHoursAgo = System.currentTimeMillis() / 1000 - 3 * 3600;
+        detectionService.processEdit(createTestEdit("Alice", 5000, 5200, threeHoursAgo));
+
+        detectionService.cleanupOldWindows();
+
+        assertEquals(0, detectionService.getStats().get("trackedPages"));
+    }
 }

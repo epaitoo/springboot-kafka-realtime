@@ -1,4 +1,4 @@
-package com.epaitoo.springboot;
+package com.epaitoo.springboot.ingest;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

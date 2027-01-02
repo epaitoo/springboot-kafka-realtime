@@ -6,12 +6,15 @@ import com.epaitoo.springboot.service.AlertEventPublisher;
 import com.epaitoo.springboot.service.EditWarDetectionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+// Off unless explicitly enabled: these endpoints write fake alerts to the real database
+@ConditionalOnProperty("editwars.test-endpoints.enabled")
 @Slf4j
 @RestController
 @RequestMapping("/api/test")
